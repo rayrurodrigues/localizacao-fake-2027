@@ -3,6 +3,7 @@ name: Gerar IPA (Localização Fake 2027)
 on:
   push:
     branches: [ main ]
+    paths-ignore: [ "android/**", ".github/workflows/build-apk.yml" ]
   workflow_dispatch:
 
 jobs:

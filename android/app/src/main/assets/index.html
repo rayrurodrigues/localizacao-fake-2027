@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Localização Fake 2027 - Rayru</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root { --fg:#16181d; --mut:#6a6f7a; --line:#e4e6eb; --soft:#f4f5f7; --acc:#0b6bcb; --ok:#13804b; --red:#c62828; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--fg); background:#fff; }
+  #app { display:flex; height:100%; }
+  #painel { width:350px; overflow:auto; padding:16px; border-right:1px solid var(--line); display:flex; flex-direction:column; gap:16px; }
+  #mapa { flex:1; }
+  @media (max-width:760px) {
+    #app { flex-direction:column-reverse; }
+    #painel { width:100%; max-height:52%; border-right:0; border-top:1px solid var(--line); padding:12px; gap:12px; }
+  }
+  h1 { font-size:18px; margin:0; display:flex; align-items:center; justify-content:space-between; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); margin:0 0 6px; font-weight:600; }
+  .pill { font-size:12px; font-weight:600; padding:3px 9px; border-radius:99px; background:var(--soft); color:var(--mut); }
+  .pill.on { background:#e3f4ea; color:var(--ok); }
+  .linha { display:flex; gap:6px; }
+  input[type=text], input[type=number], select { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; }
+  button { font:inherit; padding:8px 12px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; white-space:nowrap; }
+  button:hover { background:var(--soft); }
+  button.pri { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; width:100%; }
+  button.pri:hover { filter:brightness(1.08); }
+  button.perigo { color:var(--red); border-color:#f0c8c8; width:100%; font-weight:600; }
+  button:disabled { opacity:.55; cursor:wait; }
+  .seg { display:flex; background:var(--soft); padding:3px; border-radius:9px; }
+  .seg button { flex:1; border:0; background:transparent; border-radius:7px; }
+  .seg button.ativo { background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.12); font-weight:600; }
+  .mut { color:var(--mut); font-size:12.5px; }
+  .caixa { display:flex; flex-direction:column; gap:8px; }
+  .disp { display:flex; gap:8px; align-items:flex-start; padding:8px; border:1px solid var(--line); border-radius:8px; }
+  .disp input { margin-top:3px; }
+  .aviso { background:#fff6e0; border:1px solid #f3dc9c; color:#6b4e00; padding:8px 10px; border-radius:8px; font-size:12.5px; white-space:pre-wrap; }
+  .erro { background:#fdecec; border-color:#f3c0c0; color:#8a1c1c; }
+  .okmsg { background:#e3f4ea; border-color:#bfe3cd; color:#0d5c35; }
+  #resultados div { padding:6px 8px; cursor:pointer; border-radius:6px; }
+  #resultados div:hover { background:var(--soft); }
+  .fav { display:flex; justify-content:space-between; align-items:center; gap:6px; }
+  .fav span { cursor:pointer; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .fav button { padding:2px 8px; }
+  .escondido { display:none !important; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="painel">
+    <h1><span>Localização Fake 2027 - Rayru</span> <span style="display:flex;gap:6px;align-items:center"><select id="lang" style="width:auto;padding:3px 6px;font-size:12px"><option value="pt">🇧🇷 PT</option><option value="en">🇺🇸 EN</option></select><span id="pill" class="pill">Localização real</span></span></h1>
+
+    <div id="msg" class="aviso escondido"></div>
+
+    <section class="caixa">
+      <h2>Buscar lugar</h2>
+      <div class="linha">
+        <input id="busca" type="text" placeholder="Endereço, cidade ou “lat, lng”">
+        <button id="btnBusca">Buscar</button>
+      </div>
+      <div id="resultados"></div>
+    </section>
+
+    <section class="caixa">
+      <div class="seg">
+        <button id="modoPonto" class="ativo">Ponto fixo</button>
+        <button id="modoRota">Rota em movimento</button>
+      </div>
+
+      <div id="boxPonto" class="caixa">
+        <div class="mut">Toque no mapa para escolher onde você vai aparecer.</div>
+        <input id="coords" type="text" placeholder="lat, lng">
+        <button class="pri" id="btnAplicar">Aparecer aqui</button>
+      </div>
+
+      <div id="boxRota" class="caixa escondido">
+        <div class="mut">Toque no mapa para marcar os pontos do trajeto, na ordem. <b id="nPontos">0</b> ponto(s).</div>
+        <div class="linha">
+          <select id="vel">
+            <option value="5">A pé (5 km/h)</option>
+            <option value="15">Bicicleta (15 km/h)</option>
+            <option value="40" selected>Carro na cidade (40 km/h)</option>
+            <option value="80">Estrada (80 km/h)</option>
+            <option value="x">Outra…</option>
+          </select>
+          <input id="velX" type="number" min="1" max="300" value="30" class="escondido" style="width:90px">
+        </div>
+        <label class="mut"><input type="checkbox" id="repetir"> Repetir o trajeto sem parar</label>
+        <div class="linha">
+          <button id="btnDesfazer" style="flex:1">Desfazer ponto</button>
+          <button id="btnLimparRota" style="flex:1">Limpar</button>
+        </div>
+        <div class="mut" id="infoRota"></div>
+        <button class="pri" id="btnRota">Iniciar trajeto</button>
+      </div>
+    </section>
+
+    <button class="perigo" id="btnReal">Voltar à localização real</button>
+
+    <section class="caixa" id="secDisp">
+      <h2 class="linha" style="justify-content:space-between;align-items:center">Aparelhos <button id="btnAtualizar" style="padding:3px 9px;font-size:12px">Atualizar</button></h2>
+      <div id="listaDisp" class="caixa"><div class="mut">Procurando…</div></div>
+    </section>
+
+    <section class="caixa">
+      <h2>Favoritos</h2>
+      <div class="linha">
+        <input id="nomeFav" type="text" placeholder="Nome (ex.: Escritório)">
+        <button id="btnFav">Salvar</button>
+      </div>
+      <div id="listaFav" class="caixa"></div>
+    </section>
+  </div>
+  <div id="mapa"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {
+  "use strict";
+  const NO_APP = !!window.App;            // true dentro do app Android
+  const $ = (id) => document.getElementById(id);
+  const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const ler = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+
+
+  // ------------------------------------------------------------- idioma
+  const EN = {"Localização real": "Real location", "Buscar lugar": "Search place", "Endereço, cidade ou “lat, lng”": "Address, city or “lat, lng”", "Buscar": "Search", "Ponto fixo": "Fixed point", "Rota em movimento": "Moving route", "Toque no mapa para escolher onde você vai aparecer.": "Tap the map to choose where you will appear.", "Aparecer aqui": "Appear here", "ponto(s).": "point(s).", "Toque no mapa para marcar os pontos do trajeto, na ordem.": "Tap the map to mark the route points, in order.", "A pé (5 km/h)": "Walking (5 km/h)", "Bicicleta (15 km/h)": "Bicycle (15 km/h)", "Carro na cidade (40 km/h)": "Car in town (40 km/h)", "Estrada (80 km/h)": "Highway (80 km/h)", "Outra…": "Other…", "Repetir o trajeto sem parar": "Repeat the route nonstop", "Desfazer ponto": "Undo point", "Limpar": "Clear", "Iniciar trajeto": "Start route", "Voltar à localização real": "Back to real location", "Aparelhos": "Devices", "Atualizar": "Refresh", "Favoritos": "Favorites", "Nome (ex.: Escritório)": "Name (e.g. Office)", "Salvar": "Save", "Nenhum ainda.": "None yet.", "Ponto fixo ativo": "Fixed point active", "Em movimento": "Moving", "Toque no mapa para escolher o ponto primeiro.": "Tap the map to choose the point first.", "Pronto! O aparelho agora aparece no ponto escolhido.": "Done! The device now appears at the chosen point.", "Marque pelo menos 2 pontos no mapa.": "Mark at least 2 points on the map.", "Enviando para o aparelho…": "Sending to the device…", "Não deu certo.": "It didn't work.", "Buscando…": "Searching…", "Nada encontrado.": "Nothing found.", "Sem internet para buscar.": "No internet to search.", "Escolha um ponto no mapa antes de salvar.": "Choose a point on the map before saving.", "Falta 1 passo: Configurações › Opções do desenvolvedor › “Selecionar app de local fictício” › Localização Fake 2027.": "One step left: Settings › Developer options › “Select mock location app” › Localização Fake 2027.", "Voltou para a localização real.": "Back to your real location."};
+  let LANG = ler("lang", (navigator.language || "pt").toLowerCase().startsWith("pt") ? "pt" : "en");
+  const tr = (txt) => (LANG === "en" && EN[txt]) ? EN[txt] : txt;
+  function traduzirPagina() {
+    if (LANG !== "en") return;
+    const w = document.createTreeWalker(document.getElementById("painel"), NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = w.nextNode())) { const t = n.nodeValue.trim(); if (t && EN[t]) n.nodeValue = n.nodeValue.replace(t, EN[t]); }
+    document.querySelectorAll("[placeholder]").forEach((el) => { const t = el.getAttribute("placeholder"); if (EN[t]) el.setAttribute("placeholder", EN[t]); });
+  }
+
+  // ------------------------------------------------------------ comunicação
+  async function post(url, corpo) {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+    return r.json();
+  }
+  const api = {
+    status: async () => NO_APP ? JSON.parse(App.status()) : (await fetch("/api/status")).json(),
+    set: async (lat, lng) => NO_APP ? JSON.parse(App.set(lat, lng)) : post("/api/set", { lat, lng, alvos: alvos() }),
+    rota: async (pts, kmh, rep) => NO_APP ? JSON.parse(App.route(JSON.stringify(pts), kmh, rep)) : post("/api/rota", { pontos: pts, kmh, repetir: rep, alvos: alvos() }),
+    parar: async () => NO_APP ? JSON.parse(App.stop()) : post("/api/parar", { alvos: alvos() }),
+  };
+
+  // ------------------------------------------------------------------ mapa
+  const inicio = ler("ultimo", [-14.235, -51.925]);
+  const mapa = L.map("mapa", { zoomControl: true }).setView(inicio, inicio[0] === -14.235 ? 4 : 15);
+  // Mapa da Esri (OpenStreetMap e CARTO bloqueiam/exigem chave para apps locais)
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 19, attribution: "&copy; Esri",
+  }).addTo(mapa);
+
+  let modo = "ponto";
+  let alvo = null;                // ponto escolhido
+  let marcador = null;
+  const rota = [];
+  const linhaRota = L.polyline([], { color: "#0b6bcb", weight: 4 }).addTo(mapa);
+  const pontosRota = L.layerGroup().addTo(mapa);
+
+  function escolher(lat, lng, centralizar) {
+    alvo = [lat, lng];
+    $("coords").value = lat.toFixed(6) + ", " + lng.toFixed(6);
+    if (!marcador) marcador = L.marker(alvo, { draggable: true }).addTo(mapa)
+      .on("dragend", (e) => { const p = e.target.getLatLng(); escolher(p.lat, p.lng); });
+    else marcador.setLatLng(alvo);
+    if (centralizar) mapa.setView(alvo, Math.max(mapa.getZoom(), 16));
+  }
+
+  function desenharRota() {
+    linhaRota.setLatLngs(rota);
+    pontosRota.clearLayers();
+    rota.forEach((p, i) => L.circleMarker(p, {
+      radius: 6, color: "#fff", weight: 2, fillColor: i === 0 ? "#13804b" : "#0b6bcb", fillOpacity: 1,
+    }).addTo(pontosRota));
+    $("nPontos").textContent = rota.length;
+    let m = 0;
+    for (let i = 1; i < rota.length; i++) m += L.latLng(rota[i - 1]).distanceTo(rota[i]);
+    const kmh = velocidade();
+    $("infoRota").textContent = rota.length > 1
+      ? (LANG === "en" ? `Distance ${(m / 1000).toFixed(2)} km · about ${Math.max(1, Math.round(m / (kmh / 3.6) / 60))} min`
+                       : `Distância ${(m / 1000).toFixed(2)} km · duração ~${Math.max(1, Math.round(m / (kmh / 3.6) / 60))} min`)
+      : "";
+  }
+
+  mapa.on("click", (e) => {
+    if (modo === "ponto") escolher(e.latlng.lat, e.latlng.lng);
+    else { rota.push([e.latlng.lat, e.latlng.lng]); desenharRota(); }
+  });
+
+  function mudarModo(m) {
+    modo = m;
+    $("modoPonto").classList.toggle("ativo", m === "ponto");
+    $("modoRota").classList.toggle("ativo", m === "rota");
+    $("boxPonto").classList.toggle("escondido", m !== "ponto");
+    $("boxRota").classList.toggle("escondido", m !== "rota");
+  }
+  $("modoPonto").onclick = () => mudarModo("ponto");
+  $("modoRota").onclick = () => mudarModo("rota");
+
+  function velocidade() {
+    const v = $("vel").value === "x" ? parseFloat($("velX").value) : parseFloat($("vel").value);
+    return isFinite(v) && v > 0 ? v : 5;
+  }
+  $("vel").onchange = () => { $("velX").classList.toggle("escondido", $("vel").value !== "x"); desenharRota(); };
+  $("velX").oninput = desenharRota;
+  $("btnDesfazer").onclick = () => { rota.pop(); desenharRota(); };
+  $("btnLimparRota").onclick = () => { rota.length = 0; desenharRota(); };
+
+  // ------------------------------------------------------------- mensagens
+  function mostrar(texto, tipo) {
+    const el = $("msg");
+    el.textContent = tr(texto);
+    el.className = "aviso" + (tipo === "erro" ? " erro" : tipo === "ok" ? " okmsg" : "");
+    if (!texto) el.classList.add("escondido");
+  }
+  function pill(texto, on) { $("pill").textContent = tr(texto); $("pill").classList.toggle("on", !!on); }
+
+  async function executar(botao, fn, sucesso) {
+    botao.disabled = true;
+    mostrar("Enviando para o aparelho…");
+    try {
+      const r = await fn();
+      if (r && r.ok) { mostrar(sucesso, "ok"); return true; }
+      const erros = (r && r.erros || []).map((e) => (e.alvo ? nomeDe(e.alvo) + ": " : "") + e.msg).join("\n\n");
+      mostrar(erros || "Não deu certo.", "erro");
+    } catch (e) {
+      mostrar("Sem resposta do Localizador. " + (NO_APP ? "" : "O programa no computador está aberto?"), "erro");
+    } finally { botao.disabled = false; }
+    return false;
+  }
+
+  // ----------------------------------------------------------------- ações
+  function lerCoords(txt) {
+    const m = String(txt).trim().match(/^(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)$/);
+    if (!m) return null;
+    const lat = parseFloat(m[1].replace(",", ".")), lng = parseFloat(m[2].replace(",", "."));
+    return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? [lat, lng] : null;
+  }
+  $("coords").onchange = () => { const c = lerCoords($("coords").value); if (c) escolher(c[0], c[1], true); };
+
+  $("btnAplicar").onclick = async () => {
+    const c = lerCoords($("coords").value) || alvo;
+    if (!c) return mostrar("Toque no mapa para escolher o ponto primeiro.", "erro");
+    escolher(c[0], c[1]);
+    guardar("ultimo", c);
+    if (await executar($("btnAplicar"), () => api.set(c[0], c[1]), "Pronto! O aparelho agora aparece no ponto escolhido."))
+      pill("Ponto fixo ativo", true);
+  };
+
+  $("btnRota").onclick = async () => {
+    if (rota.length < 2) return mostrar("Marque pelo menos 2 pontos no mapa.", "erro");
+    guardar("ultimo", rota[0]);
+    if (await executar($("btnRota"), () => api.rota(rota.slice(), velocidade(), $("repetir").checked),
+      LANG === "en" ? "Route started. When it ends, the device stays at the last point" + ($("repetir").checked ? " (or repeats)." : ".") : "Trajeto iniciado. Ao terminar, o aparelho fica parado no último ponto" + ($("repetir").checked ? " (ou repete)." : ".")))
+      pill("Em movimento", true);
+  };
+
+  $("btnReal").onclick = async () => {
+    if (await executar($("btnReal"), () => api.parar(), "Voltou para a localização real."))
+      pill("Localização real", false);
+  };
+
+  // ----------------------------------------------------------------- busca
+  async function buscar() {
+    const q = $("busca").value.trim();
+    if (!q) return;
+    const c = lerCoords(q);
+    if (c) { escolher(c[0], c[1], true); $("resultados").innerHTML = ""; return; }
+    $("resultados").innerHTML = '<div class="mut">' + tr("Buscando…") + '</div>';
+    try {
+      const c = mapa.getCenter();
+      const r = await fetch("https://photon.komoot.io/api/?limit=6&lang=default&lat=" + c.lat + "&lon=" + c.lng + "&q=" + encodeURIComponent(q));
+      const lista = ((await r.json()).features || []).map((f) => {
+        const p = f.properties || {};
+        const nome = [p.name, p.street && (p.street + (p.housenumber ? ", " + p.housenumber : "")), p.district, p.city, p.state, p.country]
+          .filter((x, i, a) => x && a.indexOf(x) === i).join(" · ");
+        return { display_name: nome, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
+      });
+      const box = $("resultados");
+      box.innerHTML = lista.length ? "" : '<div class="mut">' + tr("Nada encontrado.") + '</div>';
+      lista.forEach((it) => {
+        const d = document.createElement("div");
+        d.textContent = it.display_name;
+        d.onclick = () => {
+          const lat = parseFloat(it.lat), lng = parseFloat(it.lon);
+          box.innerHTML = "";
+          if (modo === "rota") { rota.push([lat, lng]); desenharRota(); mapa.setView([lat, lng], 15); }
+          else escolher(lat, lng, true);
+        };
+        box.appendChild(d);
+      });
+    } catch (e) { $("resultados").innerHTML = '<div class="mut">' + tr("Sem internet para buscar.") + '</div>'; }
+  }
+  $("btnBusca").onclick = buscar;
+  $("busca").onkeydown = (e) => { if (e.key === "Enter") buscar(); };
+
+  // ------------------------------------------------------------- favoritos
+  function desenharFavs() {
+    const favs = ler("favoritos", []);
+    const box = $("listaFav");
+    box.innerHTML = favs.length ? "" : '<div class="mut">' + tr("Nenhum ainda.") + '</div>';
+    favs.forEach((f, i) => {
+      const d = document.createElement("div");
+      d.className = "fav";
+      const s = document.createElement("span");
+      s.textContent = "📍 " + f.nome;
+      s.title = f.lat.toFixed(5) + ", " + f.lng.toFixed(5);
+      s.onclick = () => { mudarModo("ponto"); escolher(f.lat, f.lng, true); };
+      const b = document.createElement("button");
+      b.textContent = "×";
+      b.onclick = () => { favs.splice(i, 1); guardar("favoritos", favs); desenharFavs(); };
+      d.append(s, b);
+      box.appendChild(d);
+    });
+  }
+  $("btnFav").onclick = () => {
+    if (!alvo) return mostrar("Escolha um ponto no mapa antes de salvar.", "erro");
+    const favs = ler("favoritos", []);
+    favs.push({ nome: $("nomeFav").value.trim() || "Local " + (favs.length + 1), lat: alvo[0], lng: alvo[1] });
+    guardar("favoritos", favs);
+    $("nomeFav").value = "";
+    desenharFavs();
+  };
+
+  // -------------------------------------------------------------- aparelhos
+  let dispositivos = [];
+  const nomeDe = (id) => (dispositivos.find((d) => d.id === id) || { nome: id }).nome;
+  function alvos() {
+    return Array.from(document.querySelectorAll("#listaDisp input:checked")).map((i) => i.value);
+  }
+
+  async function atualizar() {
+    if (!NO_APP && location.protocol === "file:") {
+      $("listaDisp").innerHTML = "";
+      mostrar("Esta página foi aberta direto do arquivo, por isso não conversa com o celular.\n\nFeche esta aba e abra pelo iniciar.bat (pasta pc). Ele abre o painel sozinho em http://127.0.0.1:8765", "erro");
+      return;
+    }
+    let s;
+    try { s = await api.status(); } catch (e) {
+      $("listaDisp").innerHTML = '<div class="aviso erro">O programa Localizador não está respondendo.</div>';
+      return;
+    }
+    if (s.app) {                               // dentro do app Android
+      $("secDisp").classList.add("escondido");
+      if (!s.mockPermitido) mostrar(
+        "Falta 1 passo: Configurações › Opções do desenvolvedor › “Selecionar app de local fictício” › Localização Fake 2027.", "erro");
+      if (s.ativo && isFinite(s.lat)) { pill(s.emRota ? "Em movimento" : "Ponto fixo ativo", true); escolher(s.lat, s.lng, true); }
+      return;
+    }
+    if (s.estado && s.estado.modo !== "real") pill(s.estado.modo === "rota" ? "Em movimento" : "Ponto fixo ativo", true);
+    const marcados = ler("alvos", null);
+    dispositivos = s.dispositivos || [];
+    const box = $("listaDisp");
+    box.innerHTML = "";
+    dispositivos.forEach((d) => {
+      const l = document.createElement("label");
+      l.className = "disp";
+      const c = document.createElement("input");
+      c.type = "checkbox"; c.value = d.id;
+      c.checked = marcados ? marcados.includes(d.id) : true;
+      c.onchange = () => guardar("alvos", alvos());
+      const t = document.createElement("div");
+      t.innerHTML = "<b></b><div class='mut'></div>";
+      t.children[0].textContent = (d.id.startsWith("ios:") ? "📱 " : "🤖 ") + d.nome;
+      t.children[1].textContent = d.detalhe;
+      l.append(c, t);
+      box.appendChild(l);
+    });
+    if (!dispositivos.length) box.innerHTML = '<div class="mut">Nenhum aparelho conectado. Ligue o celular no cabo USB e toque em “Atualizar”.</div>';
+    (s.avisos || []).forEach((a) => {
+      const d = document.createElement("div"); d.className = "aviso"; d.textContent = a; box.appendChild(d);
+    });
+  }
+  $("btnAtualizar").onclick = atualizar;
+
+  $("lang").value = LANG;
+  $("lang").onchange = () => { guardar("lang", $("lang").value); location.reload(); };
+  traduzirPagina();
+  desenharFavs();
+  atualizar();
+})();
+</script>
+</body>
+</html>

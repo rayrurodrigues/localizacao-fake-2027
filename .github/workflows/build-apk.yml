@@ -1,0 +1,49 @@
+name: Gerar APK Android (Localização Fake 2027)
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ "android/**", ".github/workflows/build-apk.yml" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Compilar APK
+        working-directory: android
+        run: gradle --no-daemon assembleRelease
+
+      - name: Renomear APK
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk LocalizacaoFake2027-Rayru.apk
+          ls -lh LocalizacaoFake2027-Rayru.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LocalizacaoFake2027-Rayru.apk
+          path: LocalizacaoFake2027-Rayru.apk
+
+      - name: Publicar na página de download (Release "android")
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android -y --cleanup-tag || true
+          gh release create android LocalizacaoFake2027-Rayru.apk \
+            --title "Localização Fake 2027 - Rayru (Android)" \
+            --notes "Baixe o arquivo LocalizacaoFake2027-Rayru.apk no celular Android e instale. Depois: Opções do desenvolvedor › Selecionar app de local fictício › Localização Fake 2027 - Rayru."
