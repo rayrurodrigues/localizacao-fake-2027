@@ -6,13 +6,12 @@ on:
     paths-ignore: [ "android/**", ".github/workflows/build-apk.yml" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-26, macos-15, macos-15-intel]
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -48,12 +47,21 @@ jobs:
           APP=$(find build/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
           mkdir -p Payload
           cp -R "$APP" Payload/
-          zip -qry "LocalizacaoFake2027.ipa" Payload
-          ls -lh LocalizacaoFake2027.ipa
+          zip -qry "LocalizacaoFake2027-Rayru.ipa" Payload
+          ls -lh LocalizacaoFake2027-Rayru.ipa
 
       - name: Publicar IPA
         uses: actions/upload-artifact@v4
         with:
-          name: LocalizacaoFake2027-ipa-${{ matrix.os }}
-          path: LocalizacaoFake2027.ipa
+          name: LocalizacaoFake2027-Rayru-ipa
+          path: LocalizacaoFake2027-Rayru.ipa
           retention-days: 30
+
+      - name: Publicar na página de download (Release "ios")
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ios -y --cleanup-tag || true
+          gh release create ios LocalizacaoFake2027-Rayru.ipa \
+            --title "Localização Fake 2027 - Rayru (iPhone)" \
+            --notes "Instale o LocalizacaoFake2027-Rayru.ipa com iLoader, SideStore ou Sideloadly usando seu Apple ID."
