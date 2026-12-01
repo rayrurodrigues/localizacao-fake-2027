@@ -5,6 +5,11 @@ struct LocusApp: App {
     @StateObject private var session = SpoofSession()
     @StateObject private var pairing = PairingStore()
     @AppStorage(SetupGate.defaultsKey) private var setupComplete = false
+    @AppStorage(AppLanguage.defaultsKey) private var appLanguage = AppLanguage.system.rawValue
+
+    init() {
+        AppLanguage.apply()
+    }
 
     /// Map when setup finished, or when already paired outside this walkthrough.
     private var showMap: Bool {
@@ -23,6 +28,8 @@ struct LocusApp: App {
                     }
                 }
             }
+            .environment(\.locale, Locale(identifier: AppLanguage.resolvedCode))
+            .id(appLanguage)
             .environmentObject(session)
             .environmentObject(pairing)
             .preferredColorScheme(.dark)

@@ -15,7 +15,7 @@ struct MapDropPin: View {
         VStack(spacing: 8) {
             if selected && !isDragging {
                 Button(action: onRemove) {
-                    Label("Remove Pin", systemImage: "trash.fill")
+                    Label(L("Remove Pin"), systemImage: "trash.fill")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(LocusTheme.danger)
                         .padding(.horizontal, 14)
@@ -44,8 +44,8 @@ struct MapDropPin: View {
         .animation(.spring(response: 0.28, dampingFraction: 0.78), value: selected)
         .animation(.easeOut(duration: 0.15), value: isDragging)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(selected ? "Selected pin" : "Map pin")
-        .accessibilityHint("Tap to show remove. Touch and hold to drag.")
+        .accessibilityLabel(selected ? L("Selected pin") : L("Map pin"))
+        .accessibilityHint(L("Tap to show remove. Touch and hold to drag."))
     }
 
     private var dragGesture: some Gesture {
