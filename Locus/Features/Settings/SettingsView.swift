@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @EnvironmentObject private var pairing: PairingStore
     @EnvironmentObject private var session: SpoofSession
+    @EnvironmentObject private var gate: AccessGate
     @Environment(\.dismiss) private var dismiss
 
     @State private var showImporter = false
@@ -41,6 +42,10 @@ struct SettingsView: View {
                         }
                     } label: {
                         Label(L("Language"), systemImage: "globe")
+                    }
+                    Button(L("Sign out"), role: .destructive) {
+                        dismiss()
+                        gate.signOut()
                     }
                 }
 

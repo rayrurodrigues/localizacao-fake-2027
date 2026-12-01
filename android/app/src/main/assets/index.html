@@ -43,10 +43,30 @@
   .fav { display:flex; justify-content:space-between; align-items:center; gap:6px; }
   .fav span { cursor:pointer; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .fav button { padding:2px 8px; }
+
+  #acesso { position:fixed; inset:0; z-index:5000; background:#0b1c3d; color:#fff; display:flex; align-items:center; justify-content:center; padding:24px; }
+  #acesso .card { width:100%; max-width:340px; display:flex; flex-direction:column; gap:12px; }
+  #acesso h2 { margin:0; font-size:20px; } #acesso p { margin:0; color:#c9d6f0; font-size:13px; }
+  #acesso input { background:#fff; color:#111; }
+  #acesso .err { background:#5c1a1a; color:#ffd7d7; padding:8px 10px; border-radius:8px; font-size:13px; white-space:pre-wrap; }
   .escondido { display:none !important; }
 </style>
 </head>
 <body>
+<div id="acesso" class="escondido">
+  <div class="card">
+    <div style="font-size:42px">📍</div>
+    <h2>Localização Fake 2027 - Rayru</h2>
+    <p id="acMsg">Entre com o usuário e a senha que você recebeu.</p>
+    <div id="acForm" class="caixa" style="gap:10px">
+      <input id="acUser" type="text" autocapitalize="none" autocomplete="username" placeholder="Usuário">
+      <input id="acPass" type="password" autocomplete="current-password" placeholder="Senha">
+      <button class="pri" id="acEntrar">Entrar</button>
+    </div>
+    <div id="acErro" class="err escondido"></div>
+    <button id="acSair" class="escondido" style="background:transparent;color:#c9d6f0;border-color:#33507f">Sair da conta</button>
+  </div>
+</div>
 <div id="app">
   <div id="painel">
     <h1><span>Localização Fake 2027 - Rayru</span> <span style="display:flex;gap:6px;align-items:center"><select id="lang" style="width:auto;padding:3px 6px;font-size:12px"><option value="pt">🇧🇷 PT</option><option value="en">🇺🇸 EN</option></select><span id="pill" class="pill">Localização real</span></span></h1>
@@ -131,7 +151,7 @@
   const tr = (txt) => (LANG === "en" && EN[txt]) ? EN[txt] : txt;
   function traduzirPagina() {
     if (LANG !== "en") return;
-    const w = document.createTreeWalker(document.getElementById("painel"), NodeFilter.SHOW_TEXT);
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let n;
     while ((n = w.nextNode())) { const t = n.nodeValue.trim(); if (t && EN[t]) n.nodeValue = n.nodeValue.replace(t, EN[t]); }
     document.querySelectorAll("[placeholder]").forEach((el) => { const t = el.getAttribute("placeholder"); if (EN[t]) el.setAttribute("placeholder", EN[t]); });
@@ -380,11 +400,100 @@
   }
   $("btnAtualizar").onclick = atualizar;
 
+
+  // ------------------------------------------------------------ acesso (Firebase)
+  const FIREBASE = { apiKey: "COLE_A_API_KEY", projectId: "COLE_O_PROJECT_ID" };
+  const DOMINIO = "@lf2027.app";      // usuário "joao" = e-mail joao@lf2027.app no Firebase
+  const GRACA_MS = 24 * 3600 * 1000;  // sem internet: libera por até 24h desde a última checagem
+  const AC = {
+    get token() { return ler("ac_refresh", null); }, set token(v) { guardar("ac_refresh", v); },
+    get ok() { return ler("ac_ok", 0); }, set ok(v) { guardar("ac_ok", v); },
+  };
+  class Bloqueio extends Error {}
+  const ERROS = {
+    INVALID_LOGIN_CREDENTIALS: "Usuário ou senha incorretos.", INVALID_PASSWORD: "Usuário ou senha incorretos.",
+    EMAIL_NOT_FOUND: "Usuário ou senha incorretos.", INVALID_EMAIL: "Usuário inválido.",
+    USER_DISABLED: "Seu acesso foi desativado pelo administrador.", USER_NOT_FOUND: "Seu acesso foi removido pelo administrador.",
+    TOO_MANY_ATTEMPTS_TRY_LATER: "Muitas tentativas. Tente de novo em alguns minutos.",
+    TOKEN_EXPIRED: "Sua sessão expirou. Entre de novo.", INVALID_REFRESH_TOKEN: "Sua sessão expirou. Entre de novo.",
+  };
+  Object.assign(EN, {
+    "Entre com o usuário e a senha que você recebeu.": "Sign in with the username and password you received.",
+    "Usuário": "Username", "Senha": "Password", "Entrar": "Sign in", "Sair da conta": "Sign out",
+    "Usuário ou senha incorretos.": "Wrong username or password.", "Usuário inválido.": "Invalid username.",
+    "Seu acesso foi desativado pelo administrador.": "Your access was disabled by the administrator.",
+    "Seu acesso foi removido pelo administrador.": "Your access was removed by the administrator.",
+    "Muitas tentativas. Tente de novo em alguns minutos.": "Too many attempts. Try again in a few minutes.",
+    "Sua sessão expirou. Entre de novo.": "Your session expired. Sign in again.",
+    "O app está desativado no momento.": "The app is currently disabled.",
+    "Sem internet para verificar seu acesso. Conecte-se e tente de novo.": "No internet to verify your access. Connect and try again.",
+    "Verificando acesso…": "Checking access…", "Preencha usuário e senha.": "Enter username and password.",
+  });
+  async function fbPost(url, corpo, form) {
+    const r = await fetch(url, { method: "POST",
+      headers: { "Content-Type": form ? "application/x-www-form-urlencoded" : "application/json" },
+      body: form ? new URLSearchParams(corpo).toString() : JSON.stringify(corpo) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { const c = ((d.error && d.error.message) || "ERRO").split(" ")[0]; throw new Bloqueio(ERROS[c] || c); }
+    return d;
+  }
+  async function appAtivo() {
+    const u = `https://firestore.googleapis.com/v1/projects/${FIREBASE.projectId}/databases/(default)/documents/config/app?key=${FIREBASE.apiKey}`;
+    const r = await fetch(u);
+    if (r.status === 404) return { ativo: true };
+    const d = await r.json();
+    const f = d.fields || {};
+    return { ativo: !(f.ativo && f.ativo.booleanValue === false), msg: f.mensagem && f.mensagem.stringValue };
+  }
+  function trancar(msg, mostrarForm) {
+    try { if (NO_APP) App.stop(); } catch (e) {}
+    $("acesso").classList.remove("escondido");
+    $("acForm").classList.toggle("escondido", !mostrarForm);
+    $("acSair").classList.toggle("escondido", mostrarForm || !AC.token);
+    const e = $("acErro");
+    e.textContent = msg ? tr(msg) : ""; e.classList.toggle("escondido", !msg);
+  }
+  function liberar() { $("acesso").classList.add("escondido"); }
+  async function checarAcesso(silencioso) {
+    if (!AC.token) return trancar("", true);
+    if (!silencioso) trancar(tr("Verificando acesso…"), false);
+    try {
+      await fbPost(`https://securetoken.googleapis.com/v1/token?key=${FIREBASE.apiKey}`,
+        { grant_type: "refresh_token", refresh_token: AC.token }, true);
+      const a = await appAtivo();
+      if (!a.ativo) return trancar(a.msg || "O app está desativado no momento.", false);
+      AC.ok = Date.now(); liberar();
+    } catch (e) {
+      if (e instanceof Bloqueio) { AC.token = null; return trancar(e.message, true); }
+      if (Date.now() - AC.ok < GRACA_MS) return liberar();
+      trancar("Sem internet para verificar seu acesso. Conecte-se e tente de novo.", false);
+      setTimeout(() => checarAcesso(true), 15000);
+    }
+  }
+  $("acEntrar").onclick = async () => {
+    const user = $("acUser").value.trim().toLowerCase(), pass = $("acPass").value;
+    if (!user || !pass) return trancar("Preencha usuário e senha.", true);
+    $("acEntrar").disabled = true;
+    try {
+      const email = user.includes("@") ? user : user + DOMINIO;
+      const d = await fbPost(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE.apiKey}`,
+        { email, password: pass, returnSecureToken: true });
+      AC.token = d.refreshToken; $("acPass").value = "";
+      await checarAcesso(false);
+    } catch (e) {
+      trancar(e instanceof Bloqueio ? e.message : "Sem internet para verificar seu acesso. Conecte-se e tente de novo.", true);
+    } finally { $("acEntrar").disabled = false; }
+  };
+  $("acSair").onclick = () => { AC.token = null; AC.ok = 0; trancar("", true); };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checarAcesso(true); });
+  setInterval(() => checarAcesso(true), 30 * 60 * 1000);
+
   $("lang").value = LANG;
   $("lang").onchange = () => { guardar("lang", $("lang").value); location.reload(); };
   traduzirPagina();
   desenharFavs();
   atualizar();
+  checarAcesso(false);
 })();
 </script>
 </body>
