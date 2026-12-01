@@ -4,8 +4,8 @@ import SwiftUI
 /// Controle de acesso (Firebase): usuário/senha cadastrados pelo administrador
 /// e um botão geral para desativar o app (Firestore: config/app → ativo = false).
 enum FirebaseConfig {
-    static let apiKey = "COLE_A_API_KEY"
-    static let projectId = "COLE_O_PROJECT_ID"
+    static let apiKey = "AIzaSyAnjcV-UW1E7LRtpDHJYWl2zY-x7v39IXM"
+    static let projectId = "localizacao-fake-2027"
     /// Usuário "joao" = e-mail "joao@lf2027.app" no Firebase Authentication.
     static let userDomain = "@lf2027.app"
     /// Sem internet: libera por até 24h desde a última checagem bem-sucedida.
